@@ -10,7 +10,8 @@ This document is a practical guide for AI agents working with `couchdb_sync_c`, 
 - **Examples:** `examples/pull_once/pull_once.c`, `examples/simple_sync/simple_sync.c`
 - **Tests:** `tests/test_api/test_api.c` (CTest)
 - **Build system:** `CMakeLists.txt`
-- **Task runner:** `ask.sh`, `ask.d/`
+- **Task runner:** `ask.sh`, `ask.d/` (task 5 creates `couchdb.conf` from `couchdb.conf.example`)
+- **Config:** `couchdb.conf` (gitignored; `$COUCHDB_SYNC_CONFIG` overrides the path), keys `server_url`, `db_name`, `sqlite_path`, `username`, `password`
 - **Docs:** `README.md`, `docs/api.md`, `docs/howtouse.md`, `docs/tutorial.md`, `docs/pouchdb-mapping.md`, `PLAN.md`
 
 ## 2. What the library does (current MVP)

@@ -8,7 +8,7 @@ if(NOT TARGET couchdb_sync_c)
     add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/../.." couchdb_sync_c-lib)
 endif()
 
-add_executable(simple_sync simple_sync.c)
+add_executable(simple_sync simple_sync.c ../common/config_file.c)
 target_link_libraries(simple_sync PRIVATE couchdb_sync_c)
 set_target_properties(simple_sync PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}")

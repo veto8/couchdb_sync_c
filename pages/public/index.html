@@ -142,6 +142,7 @@
       <a href="#features">Features</a>
       <a href="#api">API</a>
       <a href="#build">Build</a>
+      <a href="#config">Config</a>
       <a href="#usage">Usage</a>
       <a href="#replication">Replication</a>
       <a href="#storage">Storage</a>
@@ -320,6 +321,7 @@ cmake --build build</code></pre>
         <tr><td>2</td><td>Compile only</td><td><code>cmake --build build</code></td></tr>
         <tr><td>3</td><td>Test</td><td><code>ctest --test-dir build --output-on-failure</code></td></tr>
         <tr><td>4</td><td>Configure + build shared</td><td><code>-DBUILD_SHARED_LIBS=ON</code></td></tr>
+        <tr><td>5</td><td>Create <code>couchdb.conf</code> from example</td><td><code>cp couchdb.conf.example couchdb.conf</code></td></tr>
       </table>
     </div>
 
@@ -343,6 +345,35 @@ cmake --build build</code></pre>
     </ul>
   </section>
 
+  <section id="config">
+    <h2>Configuration</h2>
+    <p class="section-note">
+      Both examples read a key/value config file, by default <code>couchdb.conf</code>.
+      It is looked up in the working directory and up to three parent directories;
+      set <code>COUCHDB_SYNC_CONFIG</code> to use a different path.
+    </p>
+    <pre><code>server_url=http://127.0.0.1:5984
+db_name=example
+sqlite_path=example.sqlite3
+username=
+password=</code></pre>
+    <div class="table-wrap">
+      <table>
+        <tr><th>Key</th><th>Default</th><th>Meaning</th></tr>
+        <tr><td><code>server_url</code></td><td><code>http://127.0.0.1:5984</code></td><td>CouchDB base URL</td></tr>
+        <tr><td><code>db_name</code></td><td><code>example</code></td><td>Remote database name</td></tr>
+        <tr><td><code>sqlite_path</code></td><td><code>example.sqlite3</code></td><td>Local SQLite file</td></tr>
+        <tr><td><code>username</code></td><td><em>empty</em></td><td>HTTP basic auth user; empty disables auth</td></tr>
+        <tr><td><code>password</code></td><td><em>empty</em></td><td>HTTP basic auth password</td></tr>
+      </table>
+    </div>
+    <ul class="plain">
+      <li>Precedence: command-line arguments &gt; <code>couchdb.conf</code> &gt; built-in defaults.</li>
+      <li><code>couchdb.conf.example</code> is the committed template; <code>couchdb.conf</code> is gitignored because it may hold credentials. <code>ask.sh</code> task <code>5</code> creates it if missing.</li>
+      <li>Credentials are only needed if the CouchDB server requires authentication.</li>
+    </ul>
+  </section>
+
   <section id="usage">
     <h2>Usage</h2>
 
@@ -351,14 +382,16 @@ cmake --build build</code></pre>
 #include &lt;stdlib.h&gt;
 #include "couchdb_sync.h"
 
-int main(void) {
+int main(int argc, char **argv) {
     couchdb_sync_config config = {0};
     couchdb_sync *sync = NULL;
     couchdb_sync_result result = {0};
 
-    config.server_url  = "http://127.0.0.1:5984";
-    config.db_name     = "example";
-    config.sqlite_path = "example.sqlite3";
+    config.server_url  = argc > 1 ? argv[1] : "http://127.0.0.1:5984";
+    config.db_name     = argc > 2 ? argv[2] : "example";
+    config.sqlite_path = argc > 3 ? argv[3] : "example.sqlite3";
+    config.username    = argc > 4 ? argv[4] : NULL;
+    config.password    = argc > 5 ? argv[5] : NULL;
 
     if (couchdb_sync_open(&amp;config, &amp;sync) != 0) return 1;
     if (couchdb_sync_pull(sync, &amp;result) != 0) {
@@ -374,6 +407,14 @@ int main(void) {
     couchdb_sync_close(sync);
     return 0;
 }</code></pre>
+
+    <h3>The <code>pull_once</code> example</h3>
+    <pre><code>./build/couchdb_sync_example [server_url] [db_name] [sqlite_path] [username] [password]
+
+./build/couchdb_sync_example
+./build/couchdb_sync_example http://192.168.43.2:5984 mydb mydb.sqlite3
+./build/couchdb_sync_example http://192.168.43.2:5984 mydb mydb.sqlite3 admin secret</code></pre>
+    <p class="section-note">All arguments are optional and override the config file. Both examples read <code>couchdb.conf</code> from the working directory (<code>$COUCHDB_SYNC_CONFIG</code> overrides the path), so server, database and credentials can be set once.</p>
 
     <div class="two-col">
       <div class="col">
@@ -396,7 +437,7 @@ free((void *)res.pull.last_seq);</code></pre>
     </div>
 
     <h3>The <code>simple_sync</code> CLI</h3>
-    <pre><code>./build/simple_sync &lt;pull|push|sync&gt; &lt;server_url&gt; &lt;db_name&gt; &lt;sqlite_path&gt; [username] [password]
+    <pre><code>./build/simple_sync &lt;pull|push|sync&gt; [server_url] [db_name] [sqlite_path] [username] [password]
 
 ./build/simple_sync pull http://127.0.0.1:5984 mydb ./local.sqlite3
 ./build/simple_sync push http://127.0.0.1:5984 mydb ./local.sqlite3 admin secret
@@ -471,11 +512,14 @@ src/                    Library implementation
   util.c                Internal helpers
   internal.h            Internal types and declarations
 examples/               One folder per example, each self-contained
+  common/               Shared config-file reader
   pull_once/            pull_once.c + CMakeLists.txt + ask.sh/ask.d/
   simple_sync/          simple_sync.c + CMakeLists.txt + ask.sh/ask.d/
 tests/                  CTest-based basic tests
   test_api/             test_api.c + CMakeLists.txt + ask.sh/ask.d/
-ask.sh, ask.d/          Task runner (configure/build/compile/test/shared)
+ask.sh, ask.d/          Task runner (configure/build/compile/test/config)
+couchdb.conf.example    Config template
+couchdb.conf            Local config (gitignored)
 docs/                   Design and API documentation
 pages/public/           This static project page
 PLAN.md                 PouchDB-to-C/SQLite mapping and next steps</code></pre>

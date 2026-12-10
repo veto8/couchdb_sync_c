@@ -17,6 +17,7 @@ The library currently provides separated replication APIs in the style of PouchD
 - [API Overview](#api-overview)
 - [Build and Test](#build-and-test)
 - [Quick Start](#quick-start)
+- [Configuration](#configuration)
 - [Usage Examples](#usage-examples)
 - [How Replication Works (Current MVP)](#how-replication-works-current-mvp)
 - [Local SQLite Storage](#local-sqlite-storage)
@@ -104,6 +105,7 @@ Tasks:
 - `2` BUILD — Compile only (`cmake --build build`)
 - `3` TEST — Run tests (`ctest --test-dir build --output-on-failure`)
 - `4` BUILD — Configure + build shared (`-DBUILD_SHARED_LIBS=ON`)
+- `5` SETUP — Create `couchdb.conf` from `couchdb.conf.example`
 
 Each example and test folder is self-contained and ships its own `CMakeLists.txt`, `ask.sh` and `ask.d/`:
 
@@ -126,39 +128,33 @@ After a successful build in `build/`:
 
 1. Ensure CouchDB is reachable and the target database exists.
 2. Build the library and example.
-3. Run a pull into a local SQLite file.
+3. Edit `couchdb.conf` (create it from `couchdb.conf.example` if missing) or pass values on the command line.
+4. Run a pull into a local SQLite file.
 
-Minimal example (`examples/pull_once/pull_once.c`):
-
-```c
-#include <stdio.h>
-#include "couchdb_sync.h"
-
-int main(void) {
-    couchdb_sync_config config = {0};
-    couchdb_sync *sync = NULL;
-    couchdb_sync_result result = {0};
-
-    config.server_url = "http://127.0.0.1:5984";
-    config.db_name = "example";
-    config.sqlite_path = "example.sqlite3";
-
-    if (couchdb_sync_open(&config, &sync) != 0) {
-        fprintf(stderr, "open failed\n");
-        return 1;
-    }
-
-    if (couchdb_sync_pull(sync, &result) != 0) {
-        fprintf(stderr, "pull failed\n");
-        couchdb_sync_close(sync);
-        return 1;
-    }
-
-    printf("docs_read=%ld docs_written=%ld\n", result.docs_read, result.docs_written);
-    couchdb_sync_close(sync);
-    return 0;
-}
+```sh
+cp couchdb.conf.example couchdb.conf
+./build/couchdb_sync_example
+./build/couchdb_sync_example http://192.168.43.2:5984 mydb mydb.sqlite3
+./build/couchdb_sync_example http://192.168.43.2:5984 mydb mydb.sqlite3 admin secret
 ```
+
+The shipped example is `examples/pull_once/pull_once.c`.
+
+## Configuration
+
+Both examples read a key/value config file, by default `couchdb.conf`. The file is looked up in the working directory and up to three parent directories; set `COUCHDB_SYNC_CONFIG` to use a different path.
+
+| Key | Default | Meaning |
+|---|---|---|
+| `server_url` | `http://127.0.0.1:5984` | CouchDB base URL |
+| `db_name` | `example` | Remote database name |
+| `sqlite_path` | `example.sqlite3` | Local SQLite file |
+| `username` | *(empty)* | HTTP basic auth user; leave empty to disable auth |
+| `password` | *(empty)* | HTTP basic auth password |
+
+- Command-line arguments override the config file; config values override the built-in defaults.
+- `couchdb.conf` is gitignored because it may hold credentials; `couchdb.conf.example` is the committed template. `ask.sh` task `5` creates it if missing.
+- Credentials are only needed if the CouchDB server requires authentication.
 
 ## Usage Examples
 
@@ -273,11 +269,14 @@ src/                    Library implementation
   util.c                Internal helpers
   internal.h            Internal types and declarations
 examples/               One folder per example, each self-contained
+  common/               Shared config-file reader for the examples
   pull_once/            pull_once.c + CMakeLists.txt + ask.sh/ask.d/
   simple_sync/          simple_sync.c + CMakeLists.txt + ask.sh/ask.d/
 tests/                  CTest-based basic tests
   test_api/             test_api.c + CMakeLists.txt + ask.sh/ask.d/
-ask.sh, ask.d/          Task runner (configure/build/compile/test/shared)
+ask.sh, ask.d/          Task runner (configure/build/compile/test/shared/config)
+couchdb.conf.example    Config template (server, database, sqlite path, auth)
+couchdb.conf            Local config (gitignored, may hold credentials)
 docs/                   Design and API documentation
 pages/public/           Static project page (index.html + logo)
 PLAN.md                 PouchDB-to-C/SQLite mapping and next steps

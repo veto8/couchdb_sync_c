@@ -1,0 +1,5 @@
+server_url=http://127.0.0.1:5984
+db_name=example
+sqlite_path=example.sqlite3
+username=
+password=

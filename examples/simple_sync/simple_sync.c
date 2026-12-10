@@ -3,9 +3,11 @@
 #include <string.h>
 
 #include "couchdb_sync.h"
+#include "config_file.h"
 
 static void print_usage(const char *prog) {
-    fprintf(stderr, "Usage: %s <pull|push|sync> <server_url> <db_name> <sqlite_path> [username] [password]\n", prog);
+    fprintf(stderr, "Usage: %s <pull|push|sync> [server_url] [db_name] [sqlite_path] [username] [password]\n", prog);
+    fprintf(stderr, "  config: $COUCHDB_SYNC_CONFIG or ./couchdb.conf\n");
 }
 
 static void print_result(const char *label, const couchdb_sync_result *result) {
@@ -18,27 +20,44 @@ static void print_result(const char *label, const couchdb_sync_result *result) {
 
 int main(int argc, char **argv) {
     couchdb_sync_config config = {0};
+    couchdb_sync_config_storage storage;
+    const char *config_path = getenv("COUCHDB_SYNC_CONFIG");
     couchdb_sync *sync = NULL;
     const char *mode;
 
-    if (argc != 5 && argc != 7) {
+    if (argc < 2 || argc > 7) {
         print_usage(argv[0]);
         return 1;
     }
 
     mode = argv[1];
-    config.server_url = argv[2];
-    config.db_name = argv[3];
-    config.sqlite_path = argv[4];
-    if (argc == 7) {
-        config.username = argv[5];
-        config.password = argv[6];
-    }
-
     if (strcmp(mode, "pull") != 0 && strcmp(mode, "push") != 0 && strcmp(mode, "sync") != 0) {
         fprintf(stderr, "unknown mode: %s\n", mode);
         print_usage(argv[0]);
         return 1;
+    }
+
+    if (config_path == NULL) {
+        config_path = "couchdb.conf";
+    }
+    if (example_config_load(config_path, &storage, &config) != 0) {
+        fprintf(stderr, "config %s not found - using defaults\n", config_path);
+    }
+
+    if (argc > 2) {
+        config.server_url = argv[2];
+    }
+    if (argc > 3) {
+        config.db_name = argv[3];
+    }
+    if (argc > 4) {
+        config.sqlite_path = argv[4];
+    }
+    if (argc > 5) {
+        config.username = argv[5];
+    }
+    if (argc > 6) {
+        config.password = argv[6];
     }
 
     if (couchdb_sync_open(&config, &sync) != 0) {

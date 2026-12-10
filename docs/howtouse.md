@@ -81,6 +81,7 @@ Project location in this workspace:
 Key paths:
 - Public header: `include/couchdb_sync.h`
 - Example: `examples/pull_once/pull_once.c`
+- Config: `couchdb.conf` (create from `couchdb.conf.example`, task `5`; `$COUCHDB_SYNC_CONFIG` overrides the path)
 - Task runner: `ask.sh` and `ask.d/`
 - API docs: `docs/api.md`
 
@@ -111,6 +112,7 @@ Available tasks:
 - `2` **BUILD** — Compile only: `cmake --build build` (requires existing configured `build/`)
 - `3` **TEST** — Run tests: `ctest --test-dir build --output-on-failure`
 - `4` **BUILD** — Configure + build shared: `cmake -S . -B build -DBUILD_TESTING=ON -DBUILD_SHARED_LIBS=ON && cmake --build build`
+- `5` **SETUP** — Create `couchdb.conf` from `couchdb.conf.example`
 - `0` — Exit
 
 Typical first build:

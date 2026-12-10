@@ -54,3 +54,7 @@ dkms.conf
 
 # debug information files
 *.dwo
+
+# local config (may contain credentials) and sync output
+couchdb.conf
+*.sqlite3

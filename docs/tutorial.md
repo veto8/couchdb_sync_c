@@ -18,7 +18,7 @@ You will also learn how to compile, run, and inspect the results.
 A small CLI program with this interface:
 
 ```text
-simple_sync <pull|push|sync> <server_url> <db_name> <sqlite_path> [username] [password]
+simple_sync <pull|push|sync> [server_url] [db_name] [sqlite_path] [username] [password]
 ```
 
 Examples:
@@ -29,7 +29,7 @@ Examples:
 ./build/simple_sync sync http://127.0.0.1:5984 mydb ./local.sqlite3
 ```
 
-The source for this example is included in the repository as `examples/simple_sync/simple_sync.c`.
+The source for this example is included in the repository as `examples/simple_sync/simple_sync.c`. It also reads `couchdb.conf` (see the project's `## Configuration` section) when the optional arguments are omitted; the tutorial code below passes everything as arguments.
 
 ---
 

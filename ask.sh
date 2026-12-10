@@ -16,7 +16,8 @@ group_rank() {
   case "$1" in
     BUILD) printf '1' ;;
     TEST) printf '2' ;;
-    MAINTENANCE) printf '3' ;;
+    SETUP) printf '3' ;;
+    MAINTENANCE) printf '4' ;;
     *) printf '4' ;;
   esac
 }
