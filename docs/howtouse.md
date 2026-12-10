@@ -80,7 +80,7 @@ Project location in this workspace:
 
 Key paths:
 - Public header: `include/couchdb_sync.h`
-- Example: `examples/pull_once.c`
+- Example: `examples/pull_once/pull_once.c`
 - Task runner: `ask.sh` and `ask.d/`
 - API docs: `docs/api.md`
 
@@ -160,7 +160,7 @@ ctest --test-dir build --output-on-failure
 
 Or use `ask.sh` task `3`.
 
-This runs a basic API sanity test (`tests/test_api.c`). It does **not** require a running CouchDB server.
+This runs a basic API sanity test (`tests/test_api/test_api.c`). It does **not** require a running CouchDB server.
 
 ---
 
@@ -250,7 +250,7 @@ Use pull to download/sync documents from CouchDB into a local SQLite database.
 
 ### Step 1: Create a source file
 
-Create `pull_example.c` (or use `examples/pull_once.c` as a base):
+Create `pull_example.c` (or use `examples/pull_once/pull_once.c` as a base):
 
 ```c
 #include <stdio.h>

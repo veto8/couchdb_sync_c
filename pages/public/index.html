@@ -1,0 +1,544 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>couchdb_sync_c — CouchDB ↔ SQLite sync in C</title>
+  <meta name="description" content="couchdb_sync_c is a C library that syncs documents between a CouchDB server and a local SQLite database, modeled on PouchDB/CouchDB replication.">
+  <link rel="icon" href="couchdb_sync_c.svg" type="image/svg+xml">
+  <style>
+    :root {
+      --bg: #0e1512;
+      --bg-2: #121c17;
+      --panel: #16221c;
+      --line: #24362c;
+      --text: #e4ece7;
+      --muted: #9db0a5;
+      --green: #6aa84f;
+      --green-2: #93c47d;
+      --green-3: #b7dca6;
+      --amber: #d6a84f;
+      --code-bg: #0a100d;
+      --radius: 12px;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+    }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      background:
+        radial-gradient(900px 500px at 15% -10%, rgba(106,168,79,.16), transparent 60%),
+        radial-gradient(700px 400px at 90% 0%, rgba(147,196,125,.08), transparent 60%),
+        var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+    }
+    a { color: var(--green-2); text-decoration: none; }
+    a:hover { color: var(--green-3); }
+    code, pre { font-family: var(--mono); }
+    code { font-size: .92em; background: rgba(106,168,79,.1); border: 1px solid var(--line); border-radius: 5px; padding: .08em .35em; }
+    pre {
+      background: var(--code-bg);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      padding: 1rem 1.1rem;
+      overflow-x: auto;
+      font-size: .86rem;
+      line-height: 1.55;
+    }
+    pre code { background: none; border: 0; padding: 0; font-size: 1em; }
+    .wrap { width: min(1120px, 92vw); margin: 0 auto; }
+
+    header.site {
+      position: sticky; top: 0; z-index: 10;
+      background: rgba(14,21,18,.86);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--line);
+    }
+    header.site .wrap { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: .7rem 0; }
+    .brand { display: flex; align-items: center; gap: .6rem; color: var(--text); font-weight: 700; letter-spacing: .2px; }
+    .brand img { width: 34px; height: 34px; }
+    .brand small { color: var(--muted); font-weight: 500; font-size: .72rem; margin-left: .35rem; }
+    nav a { color: var(--muted); font-size: .88rem; margin-left: 1rem; }
+    nav a:hover { color: var(--green-2); }
+
+    .hero { display: grid; grid-template-columns: 150px 1fr; gap: 2rem; align-items: center; padding: 4.5rem 0 3rem; }
+    .hero img { width: 150px; height: 150px; filter: drop-shadow(0 10px 30px rgba(106,168,79,.25)); }
+    .eyebrow { color: var(--green-2); text-transform: uppercase; letter-spacing: .14em; font-size: .74rem; font-weight: 700; margin: 0 0 .5rem; }
+    h1 { font-size: clamp(2rem, 5vw, 3.2rem); line-height: 1.1; margin: 0 0 .8rem; }
+    .lead { color: var(--muted); font-size: 1.06rem; max-width: 62ch; margin: 0 0 1.4rem; }
+    .badge { display: inline-block; font-size: .72rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: #0d140f; background: var(--green-2); border-radius: 999px; padding: .18rem .6rem; vertical-align: middle; }
+    .actions { display: flex; flex-wrap: wrap; gap: .6rem; }
+    .button {
+      display: inline-block; padding: .55rem 1rem; border-radius: 9px;
+      border: 1px solid var(--line); color: var(--text); font-size: .9rem; font-weight: 600;
+      background: var(--panel);
+    }
+    .button:hover { border-color: var(--green); color: var(--green-3); }
+    .button.primary { background: var(--green); border-color: var(--green); color: #0b120e; }
+    .button.primary:hover { background: var(--green-2); }
+
+    section { padding: 2.4rem 0; border-top: 1px solid var(--line); }
+    section:first-of-type { border-top: 0; }
+    h2 { font-size: 1.45rem; margin: 0 0 .35rem; letter-spacing: -.01em; }
+    .section-note { color: var(--muted); margin: 0 0 1.4rem; max-width: 78ch; }
+    h3 { font-size: 1.02rem; margin: 0 0 .4rem; }
+    p { margin: .5rem 0; }
+
+    .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: .9rem; }
+    .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 1rem 1.1rem; }
+    .card p { color: var(--muted); font-size: .93rem; margin: .3rem 0 0; }
+
+    .two-col { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 1.2rem; }
+    .col > h3 { margin-top: 0; }
+
+    table { width: 100%; border-collapse: collapse; font-size: .9rem; margin: .6rem 0 1rem; }
+    th, td { text-align: left; padding: .5rem .6rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+    th { color: var(--green-2); font-size: .78rem; text-transform: uppercase; letter-spacing: .06em; }
+    td code { white-space: nowrap; }
+    .table-wrap { overflow-x: auto; }
+
+    .steps { counter-reset: step; list-style: none; padding: 0; margin: 0; }
+    .steps li { position: relative; padding: .55rem 0 .55rem 2.4rem; color: var(--muted); border-bottom: 1px dashed var(--line); }
+    .steps li:last-child { border-bottom: 0; }
+    .steps li::before {
+      counter-increment: step; content: counter(step);
+      position: absolute; left: 0; top: .55rem;
+      width: 1.55rem; height: 1.55rem; border-radius: 50%;
+      display: grid; place-items: center;
+      background: rgba(106,168,79,.14); border: 1px solid var(--green); color: var(--green-2);
+      font-size: .76rem; font-weight: 700;
+    }
+    .steps strong { color: var(--text); }
+
+    .tag { display: inline-block; font-size: .72rem; padding: .1rem .5rem; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); margin: 0 .25rem .25rem 0; }
+    .tag.ok { color: var(--green-2); border-color: rgba(147,196,125,.4); }
+    .tag.next { color: var(--amber); border-color: rgba(214,168,79,.4); }
+
+    ul.plain { padding-left: 1.1rem; color: var(--muted); }
+    ul.plain li { margin: .3rem 0; }
+    ul.plain strong { color: var(--text); }
+
+    footer { border-top: 1px solid var(--line); padding: 2rem 0 2.6rem; color: var(--muted); font-size: .86rem; }
+    footer .wrap { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 1rem; }
+
+    @media (max-width: 760px) {
+      nav { display: none; }
+      .hero { grid-template-columns: 1fr; padding-top: 2.8rem; }
+      .hero img { width: 96px; height: 96px; }
+    }
+  </style>
+</head>
+<body>
+
+<header class="site">
+  <div class="wrap">
+    <a class="brand" href="./">
+      <img src="couchdb_sync_c.svg" alt="">
+      <span>couchdb_sync_c <small>by Salamander</small></span>
+    </a>
+    <nav>
+      <a href="#features">Features</a>
+      <a href="#api">API</a>
+      <a href="#build">Build</a>
+      <a href="#usage">Usage</a>
+      <a href="#replication">Replication</a>
+      <a href="#storage">Storage</a>
+      <a href="#limits">Limits</a>
+    </nav>
+  </div>
+</header>
+
+<main class="wrap">
+
+  <section class="hero">
+    <img src="couchdb_sync_c.svg" alt="couchdb_sync_c logo">
+    <div>
+      <p class="eyebrow">C11 · libcurl · SQLite3 · CMake</p>
+      <h1>couchdb_sync_c</h1>
+      <p class="lead">
+        A C library for synchronizing documents between a CouchDB server and a local
+        SQLite database. It follows PouchDB/CouchDB replication concepts — separate
+        pull, push and bidirectional sync with resumable checkpoints — instead of
+        porting PouchDB's JavaScript code.
+      </p>
+      <p><span class="badge">MVP scaffold</span> &nbsp;experimentation and incremental development, not yet a complete replication engine.</p>
+      <div class="actions">
+        <a class="button primary" href="#build">Build it</a>
+        <a class="button" href="#api">API reference</a>
+        <a class="button" href="#usage">Examples</a>
+      </div>
+    </div>
+  </section>
+
+  <section id="overview">
+    <h2>What it is</h2>
+    <p class="section-note">
+      <code>couchdb_sync_c</code> is a reimplementation of PouchDB/CouchDB replication and storage
+      concepts in C (not a port of PouchDB's JavaScript code). The local PouchDB source in
+      <code>../pouchdb</code> is used as the behavioral reference. Sync is explicit and
+      event-driven: the application calls <code>pull</code>, <code>push</code> or <code>sync</code>
+      when it decides (startup, user action, local change, reconnect, timer); there is no
+      background live loop.
+    </p>
+    <div class="two-col">
+      <div class="col">
+        <h3>Three direction-specific operations</h3>
+        <ul class="plain">
+          <li><strong>Pull</strong> — remote CouchDB → local SQLite</li>
+          <li><strong>Push</strong> — local SQLite → remote CouchDB</li>
+          <li><strong>Sync</strong> — bidirectional, push then pull</li>
+        </ul>
+      </div>
+      <div class="col">
+        <h3>Resumable by design</h3>
+        <ul class="plain">
+          <li>Checkpoints stored as <code>_local/&lt;replication-id&gt;</code> documents</li>
+          <li>Independent replication ids and checkpoints per direction</li>
+          <li>Local schema modeled on PouchDB websql-core stores</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section id="features">
+    <h2>Features</h2>
+    <div class="cards">
+      <article class="card">
+        <h3>Opaque C handle API</h3>
+        <p>C11 library with a small <code>couchdb_sync_*</code> public surface, C and C++ compatible.</p>
+      </article>
+      <article class="card">
+        <h3>CouchDB over HTTP</h3>
+        <p>Uses <code>libcurl</code> with optional HTTP basic authentication.</p>
+      </article>
+      <article class="card">
+        <h3>Local SQLite storage</h3>
+        <p>Documents and checkpoints persist in a single SQLite file, created and initialized on open.</p>
+      </article>
+      <article class="card">
+        <h3>Separated pull / push / sync</h3>
+        <p>Direction-specific functions, matching PouchDB's one-way replication model.</p>
+      </article>
+      <article class="card">
+        <h3>Event-driven, one-shot calls</h3>
+        <p>You choose when to sync. No continuous stream, no constant background traffic.</p>
+      </article>
+      <article class="card">
+        <h3>Resumable checkpoints</h3>
+        <p>Progress is stored per direction and resumed on the next run.</p>
+      </article>
+      <article class="card">
+        <h3>PouchDB-aligned schema</h3>
+        <p>Store names mirror websql-core: <code>metadata-store</code>, <code>document-store</code>, <code>by-sequence</code>, <code>local-store</code>, attachment stores.</p>
+      </article>
+      <article class="card">
+        <h3>CMake + task runners</h3>
+        <p>CTest-based tests and an <code>ask.sh</code>/<code>ask.d</code> menu — root and per example.</p>
+      </article>
+    </div>
+  </section>
+
+  <section id="api">
+    <h2>API overview</h2>
+    <p class="section-note">Public header: <code>include/couchdb_sync.h</code>. Return convention: <code>0</code> on success, non-zero on failure.</p>
+
+    <pre><code>int  couchdb_sync_open(const couchdb_sync_config *config, couchdb_sync **out);
+int  couchdb_sync_pull(couchdb_sync *sync, couchdb_sync_result *result);
+int  couchdb_sync_push(couchdb_sync *sync, couchdb_sync_result *result);
+int  couchdb_sync_sync(couchdb_sync *sync, couchdb_sync_bidi_result *result);
+void couchdb_sync_close(couchdb_sync *sync);</code></pre>
+
+    <h3>Configuration</h3>
+    <pre><code>typedef struct {
+    const char *server_url;
+    const char *db_name;
+    const char *sqlite_path;
+    const char *username;
+    const char *password;
+} couchdb_sync_config;</code></pre>
+    <div class="table-wrap">
+      <table>
+        <tr><th>Field</th><th>Required</th><th>Description</th></tr>
+        <tr><td><code>server_url</code></td><td>yes</td><td>CouchDB base URL, e.g. <code>http://127.0.0.1:5984</code></td></tr>
+        <tr><td><code>db_name</code></td><td>yes</td><td>Remote database name</td></tr>
+        <tr><td><code>sqlite_path</code></td><td>yes</td><td>Local SQLite file (created/opened by the library)</td></tr>
+        <tr><td><code>username</code></td><td>no</td><td>HTTP basic auth username (<code>NULL</code> disables auth)</td></tr>
+        <tr><td><code>password</code></td><td>no</td><td>HTTP basic auth password</td></tr>
+      </table>
+    </div>
+    <p class="section-note">String values are copied by <code>couchdb_sync_open()</code>; the caller keeps ownership of the input strings.</p>
+
+    <h3>Results</h3>
+    <pre><code>typedef struct {
+    long docs_read;
+    long docs_written;
+    const char *last_seq;
+} couchdb_sync_result;
+
+typedef struct {
+    couchdb_sync_result push;
+    couchdb_sync_result pull;
+} couchdb_sync_bidi_result;</code></pre>
+    <div class="table-wrap">
+      <table>
+        <tr><th>Field</th><th>Description</th></tr>
+        <tr><td><code>docs_read</code></td><td>Change entries/documents read from the source side</td></tr>
+        <tr><td><code>docs_written</code></td><td>Documents written/applied to the target side</td></tr>
+        <tr><td><code>last_seq</code></td><td>Final checkpoint sequence, heap-allocated string or <code>NULL</code></td></tr>
+      </table>
+    </div>
+    <p class="section-note">
+      On success, <code>last_seq</code> is allocated by the library — release it with
+      <code>free((void *)result-&gt;last_seq)</code>. Result parameters are optional
+      (<code>NULL</code> allowed). <code>couchdb_sync_sync()</code> runs
+      <strong>push, then pull</strong> with separate checkpoints.
+    </p>
+  </section>
+
+  <section id="build">
+    <h2>Build and test</h2>
+    <p class="section-note">Requirements: CMake ≥ 3.16, a C11 compiler, <code>libcurl</code> and <code>sqlite3</code> development packages.</p>
+    <pre><code># Configure + build (default)
+cmake -S . -B build -DBUILD_TESTING=ON
+cmake --build build
+
+# Run tests
+ctest --test-dir build --output-on-failure
+
+# Shared library build
+cmake -S . -B build -DBUILD_TESTING=ON -DBUILD_SHARED_LIBS=ON
+cmake --build build</code></pre>
+
+    <h3>Root task runner</h3>
+    <pre><code>./ask.sh</code></pre>
+    <div class="table-wrap">
+      <table>
+        <tr><th>ID</th><th>Task</th><th>Command</th></tr>
+        <tr><td>1</td><td>Build — configure + build</td><td><code>cmake -S . -B build -DBUILD_TESTING=ON &amp;&amp; cmake --build build</code></td></tr>
+        <tr><td>2</td><td>Compile only</td><td><code>cmake --build build</code></td></tr>
+        <tr><td>3</td><td>Test</td><td><code>ctest --test-dir build --output-on-failure</code></td></tr>
+        <tr><td>4</td><td>Configure + build shared</td><td><code>-DBUILD_SHARED_LIBS=ON</code></td></tr>
+      </table>
+    </div>
+
+    <h3>Self-contained example and test folders</h3>
+    <p class="section-note">Each folder ships its own <code>CMakeLists.txt</code>, <code>ask.sh</code> and <code>ask.d/</code>:</p>
+    <div class="table-wrap">
+      <table>
+        <tr><th>Folder</th><th>Tasks</th></tr>
+        <tr><td><code>examples/pull_once</code></td><td>1 build · 2 run · 3 clean</td></tr>
+        <tr><td><code>examples/simple_sync</code></td><td>1 build · 2 run (pull|push|sync) · 3 clean</td></tr>
+        <tr><td><code>tests/test_api</code></td><td>1 build · 2 test · 3 clean</td></tr>
+      </table>
+    </div>
+
+    <h3>Expected outputs in <code>build/</code></h3>
+    <ul class="plain">
+      <li><code>build/libcouchdb_sync_c.a</code> (static, default) or <code>.so</code> (shared)</li>
+      <li><code>build/couchdb_sync_example</code> — the pull-once example</li>
+      <li><code>build/simple_sync</code> — the pull/push/sync CLI example</li>
+      <li><code>build/tests/test_api</code> — the API sanity test</li>
+    </ul>
+  </section>
+
+  <section id="usage">
+    <h2>Usage</h2>
+
+    <h3>Pull: remote CouchDB → local SQLite</h3>
+    <pre><code>#include &lt;stdio.h&gt;
+#include &lt;stdlib.h&gt;
+#include "couchdb_sync.h"
+
+int main(void) {
+    couchdb_sync_config config = {0};
+    couchdb_sync *sync = NULL;
+    couchdb_sync_result result = {0};
+
+    config.server_url  = "http://127.0.0.1:5984";
+    config.db_name     = "example";
+    config.sqlite_path = "example.sqlite3";
+
+    if (couchdb_sync_open(&amp;config, &amp;sync) != 0) return 1;
+    if (couchdb_sync_pull(sync, &amp;result) != 0) {
+        couchdb_sync_close(sync);
+        return 1;
+    }
+
+    printf("docs_read=%ld docs_written=%ld last_seq=%s\n",
+           result.docs_read, result.docs_written,
+           result.last_seq ? result.last_seq : "(null)");
+
+    free((void *)result.last_seq);
+    couchdb_sync_close(sync);
+    return 0;
+}</code></pre>
+
+    <div class="two-col">
+      <div class="col">
+        <h3>Push: local → remote</h3>
+        <pre><code>couchdb_sync_result res = {0};
+if (couchdb_sync_push(sync, &amp;res) == 0) {
+    /* res.docs_read, res.docs_written, res.last_seq */
+}
+free((void *)res.last_seq);</code></pre>
+      </div>
+      <div class="col">
+        <h3>Bidirectional sync</h3>
+        <pre><code>couchdb_sync_bidi_result res = {0};
+if (couchdb_sync_sync(sync, &amp;res) == 0) {
+    /* res.push.*, res.pull.* */
+}
+free((void *)res.push.last_seq);
+free((void *)res.pull.last_seq);</code></pre>
+      </div>
+    </div>
+
+    <h3>The <code>simple_sync</code> CLI</h3>
+    <pre><code>./build/simple_sync &lt;pull|push|sync&gt; &lt;server_url&gt; &lt;db_name&gt; &lt;sqlite_path&gt; [username] [password]
+
+./build/simple_sync pull http://127.0.0.1:5984 mydb ./local.sqlite3
+./build/simple_sync push http://127.0.0.1:5984 mydb ./local.sqlite3 admin secret
+./build/simple_sync sync http://127.0.0.1:5984 mydb ./local.sqlite3</code></pre>
+  </section>
+
+  <section id="replication">
+    <h2>How replication works (current MVP)</h2>
+
+    <div class="two-col">
+      <div class="col">
+        <h3>Pull</h3>
+        <ol class="steps">
+          <li>Load the pull checkpoint from <code>_local/&lt;pull-replication-id&gt;</code>; default <code>"0"</code>.</li>
+          <li><strong>Fetch remote changes</strong> in batches: <code>GET /{db}/_changes?feed=normal&amp;style=all_docs&amp;since=&lt;seq&gt;&amp;limit=100&amp;include_docs=true</code>.</li>
+          <li>Extract <code>id</code>, leaf <code>rev</code>, <code>deleted</code> and the included <code>doc</code>.</li>
+          <li>Store revisions in SQLite (<code>by-sequence</code> + <code>document-store</code>) inside a per-batch transaction.</li>
+          <li>Write the new checkpoint and continue until caught up.</li>
+        </ol>
+      </div>
+      <div class="col">
+        <h3>Push</h3>
+        <ol class="steps">
+          <li>Load the push checkpoint (local sequence, string form); default <code>"0"</code>.</li>
+          <li>Read local changes from <code>by-sequence</code> where <code>seq &gt; since</code>, batched and ascending.</li>
+          <li><strong>Ask what is missing:</strong> <code>POST /{db}/_revs_diff</code>.</li>
+          <li><strong>Upload missing revisions:</strong> <code>POST /{db}/_bulk_docs</code> with <code>new_edits:false</code>.</li>
+          <li>Write the new checkpoint after a successful batch; continue until no local changes remain.</li>
+        </ol>
+      </div>
+    </div>
+
+    <h3>Bidirectional sync</h3>
+    <p class="section-note">Runs <strong>push</strong>, then <strong>pull</strong>, each with its own replication id and checkpoint — the same separation PouchDB uses for <code>sync</code>.</p>
+  </section>
+
+  <section id="storage">
+    <h2>Local SQLite storage</h2>
+    <p class="section-note">On open, the library creates a schema modeled after PouchDB websql-core stores. Storage is implemented in <code>src/store_sqlite.c</code>.</p>
+    <div class="table-wrap">
+      <table>
+        <tr><th>Store</th><th>Purpose</th></tr>
+        <tr><td><code>metadata-store</code></td><td>Database metadata</td></tr>
+        <tr><td><code>document-store</code></td><td>Document metadata and winning-sequence tracking</td></tr>
+        <tr><td><code>by-sequence</code></td><td>Per-revision rows (<code>seq</code>, <code>doc_id</code>, <code>rev</code>, <code>deleted</code>, <code>json</code>) + indexes</td></tr>
+        <tr><td><code>local-store</code></td><td>Non-replicated local docs, including checkpoints (<code>_local/&lt;replication-id&gt;</code>)</td></tr>
+        <tr><td><code>attach-store</code></td><td>Attachment storage (schema present; replication incomplete)</td></tr>
+        <tr><td><code>attach-seq-store</code></td><td>Attachment/sequence linkage</td></tr>
+      </table>
+    </div>
+
+    <h3>Checkpoints and replication IDs</h3>
+    <ul class="plain">
+      <li>Checkpoints live in <code>local-store</code> as <code>_local/&lt;replication-id&gt;</code> docs with <code>last_seq</code>, <code>session_id</code>, <code>version</code> and <code>replicator</code>.</li>
+      <li>Pull and push use different, direction-sensitive replication ids, so progress is tracked independently.</li>
+      <li>Replication ids are currently deterministic MVP hashes over endpoint/path/direction — same role as PouchDB's md5-based ids, not byte-identical.</li>
+    </ul>
+  </section>
+
+  <section id="layout">
+    <h2>Project layout</h2>
+    <pre><code>include/                Public API header(s)
+src/                    Library implementation
+  couchdb_sync.c        Open/close + public API entry points
+  http_curl.c           HTTP client (libcurl)
+  store_sqlite.c        SQLite schema and storage operations
+  checkpointer.c        Checkpoint get/write helpers
+  replication_id.c      Direction-sensitive replication id generation
+  sync_pull.c           Pull replication (remote -&gt; local)
+  sync_push.c           Push replication (local -&gt; remote)
+  rev.c                 Revision parsing utilities
+  util.c                Internal helpers
+  internal.h            Internal types and declarations
+examples/               One folder per example, each self-contained
+  pull_once/            pull_once.c + CMakeLists.txt + ask.sh/ask.d/
+  simple_sync/          simple_sync.c + CMakeLists.txt + ask.sh/ask.d/
+tests/                  CTest-based basic tests
+  test_api/             test_api.c + CMakeLists.txt + ask.sh/ask.d/
+ask.sh, ask.d/          Task runner (configure/build/compile/test/shared)
+docs/                   Design and API documentation
+pages/public/           This static project page
+PLAN.md                 PouchDB-to-C/SQLite mapping and next steps</code></pre>
+
+    <h3>Documentation in the repo</h3>
+    <div class="table-wrap">
+      <table>
+        <tr><th>File</th><th>Content</th></tr>
+        <tr><td><code>docs/howtouse.md</code></td><td>Step-by-step setup, build, integration and usage</td></tr>
+        <tr><td><code>docs/tutorial.md</code></td><td>Tutorial: build a small app with the library</td></tr>
+        <tr><td><code>docs/api.md</code></td><td>Public types, functions, behavior, ownership</td></tr>
+        <tr><td><code>docs/pouchdb-mapping.md</code></td><td>Inspected PouchDB modules and their C mapping</td></tr>
+        <tr><td><code>PLAN.md</code></td><td>Implementation plan, schema mapping, next steps</td></tr>
+      </table>
+    </div>
+  </section>
+
+  <section id="limits">
+    <h2>Limitations and roadmap</h2>
+    <div class="two-col">
+      <div class="col">
+        <h3>Current limitations (MVP)</h3>
+        <ul class="plain">
+          <li>No detailed public error reporting — success/failure only</li>
+          <li>Minimal, purpose-built JSON parsing and generation</li>
+          <li>Pull uses <code>changes</code> with <code>include_docs=true</code>; no full <code>revsDiff</code>/<code>bulkGet</code> flow yet</li>
+          <li>Full rev-tree merge, winning-rev/conflict resolution and compaction not implemented</li>
+          <li>Attachments: schema exists, end-to-end handling incomplete</li>
+          <li>No live/continuous sync, retry/backoff, selectors/filters, remote checkpoint coordination</li>
+          <li>Not thread-safe without external synchronization</li>
+        </ul>
+      </div>
+      <div class="col">
+        <h3>Planned next steps</h3>
+        <ul class="plain">
+          <li>Integrate a robust JSON library and typed document models</li>
+          <li>Pull-side <code>revsDiff</code>/<code>bulkGet</code> and attachment handling</li>
+          <li>Port <code>pouchdb-merge</code> / <code>pouchdb-adapter-utils</code> logic</li>
+          <li>Richer error reporting and configuration options</li>
+          <li>Live sync, retry/backoff, filtering/selectors, compaction</li>
+          <li>Integration tests against CouchDB, conflict and attachment cases</li>
+        </ul>
+      </div>
+    </div>
+    <p style="margin-top:1rem">
+      <span class="tag ok">pull</span>
+      <span class="tag ok">push</span>
+      <span class="tag ok">sync</span>
+      <span class="tag ok">checkpoints</span>
+      <span class="tag next">rev-tree merge</span>
+      <span class="tag next">attachments</span>
+      <span class="tag next">live sync</span>
+    </p>
+  </section>
+
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>couchdb_sync_c — C11 · libcurl · SQLite3 · CMake</span>
+    <span>Reference implementation: PouchDB / CouchDB replication</span>
+  </div>
+</footer>
+
+</body>
+</html>

@@ -16,10 +16,11 @@ A C library project to sync documents between a CouchDB server and local SQLite 
 
 - `include/` — public API headers
 - `src/` — implementation (`couchdb_sync`, `http_curl`, `store_sqlite`, `checkpointer`, `replication_id`, `sync_pull`, `sync_push`, `rev`, `util`, `internal.h`)
-- `examples/` — sample usage
-- `tests/` — CTest-based tests
+- `examples/` — one folder per example (`pull_once/`, `simple_sync/`), each with its own `CMakeLists.txt`, `ask.sh` and `ask.d/`
+- `tests/` — one folder per test (`test_api/`), each with its own `CMakeLists.txt`, `ask.sh` and `ask.d/`
 - `ask.sh`, `ask.d/` — task runner (`1` configure+build, `2` compile, `3` test, `4` configure+build shared)
 - `docs/` — design/reference notes (`pouchdb-mapping.md`)
+- `pages/public/` — static project page (`index.html` + logo)
 - `PLAN.md` — mapping from PouchDB replication/storage to C + SQLite
 
 ## APIs

@@ -48,7 +48,7 @@ show_menu() {
   printf "%s\n" '  └─────┴──────────────────────────────────────────────┘'
 }
 
-printf "\n  couchdb_sync_c — Task Runner\n\n"
+printf "\n  %s — Task Runner\n\n" "${ROOT##*/}"
 
 while true; do
   show_menu

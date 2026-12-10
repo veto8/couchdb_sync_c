@@ -29,7 +29,7 @@ Examples:
 ./build/simple_sync sync http://127.0.0.1:5984 mydb ./local.sqlite3
 ```
 
-The source for this example is included in the repository as `examples/simple_sync.c`.
+The source for this example is included in the repository as `examples/simple_sync/simple_sync.c`.
 
 ---
 
@@ -98,8 +98,8 @@ cmake --build build
 
 After a successful build, `build/` should contain:
 - `libcouchdb_sync_c.a` (default static library) or `libcouchdb_sync_c.so` (if built shared)
-- `couchdb_sync_example` (from `examples/pull_once.c`)
-- `simple_sync` (from `examples/simple_sync.c`, added for this tutorial)
+- `couchdb_sync_example` (from `examples/pull_once/pull_once.c`)
+- `simple_sync` (from `examples/simple_sync/simple_sync.c`, added for this tutorial)
 - `tests/test_api` (test binary)
 
 > If you change build configuration later (e.g. static/shared), re-run configure+build (task `1` or `4`).
@@ -209,9 +209,9 @@ For full details, see [`docs/api.md`](api.md).
 
 ## Step 5: Create the example app source code
 
-The complete app is already provided at `examples/simple_sync.c`. To learn the structure, review it (or recreate it yourself).
+The complete app is already provided at `examples/simple_sync/simple_sync.c`. To learn the structure, review it (or recreate it yourself).
 
-### 5.1 Full source (`examples/simple_sync.c`)
+### 5.1 Full source (`examples/simple_sync/simple_sync.c`)
 
 ```c
 #include <stdio.h>
@@ -319,7 +319,7 @@ You have two common ways to build this app.
 
 ### Option A: Build as part of the project CMake build (easiest)
 
-`CMakeLists.txt` in this project already includes a target for `examples/simple_sync.c`. If you ran the build in Step 2, the binary should already exist at:
+`CMakeLists.txt` in this project already includes a target for `examples/simple_sync/simple_sync.c`. If you ran the build in Step 2, the binary should already exist at:
 
 ```text
 build/simple_sync
@@ -339,7 +339,7 @@ Or use `ask.sh` task `1` (configure+build) / `2` (compile only).
 From the project root (after the library is built):
 
 ```sh
-cc -Iinclude examples/simple_sync.c \
+cc -Iinclude examples/simple_sync/simple_sync.c \
   -Lbuild -lcouchdb_sync_c -lcurl -lsqlite3 \
   -o simple_sync
 ```
@@ -492,7 +492,7 @@ You can copy the example app source to another location and compile it against t
 ### 12.1 Copy the source
 
 ```sh
-cp /home/veto/webs/github/couchdb_sync_c/examples/simple_sync.c ./simple_sync.c
+cp /home/veto/webs/github/couchdb_sync_c/examples/simple_sync/simple_sync.c ./simple_sync.c
 ```
 
 ### 12.2 Compile with explicit include/library paths

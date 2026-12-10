@@ -7,8 +7,8 @@ This document is a practical guide for AI agents working with `couchdb_sync_c`, 
 - **Project root:** `/home/veto/webs/github/couchdb_sync_c`
 - **Public API header:** `include/couchdb_sync.h`
 - **Implementation:** `src/` (`couchdb_sync.c`, `sync_pull.c`, `sync_push.c`, `store_sqlite.c`, `http_curl.c`, `checkpointer.c`, `replication_id.c`, etc.)
-- **Examples:** `examples/pull_once.c`, `examples/simple_sync.c`
-- **Tests:** `tests/test_api.c` (CTest)
+- **Examples:** `examples/pull_once/pull_once.c`, `examples/simple_sync/simple_sync.c`
+- **Tests:** `tests/test_api/test_api.c` (CTest)
 - **Build system:** `CMakeLists.txt`
 - **Task runner:** `ask.sh`, `ask.d/`
 - **Docs:** `README.md`, `docs/api.md`, `docs/howtouse.md`, `docs/tutorial.md`, `docs/pouchdb-mapping.md`, `PLAN.md`
@@ -164,8 +164,8 @@ Tasks (`ask.d/`):
 ### 5.3 Expected outputs
 
 - `build/libcouchdb_sync_c.a` (static, default) or `build/libcouchdb_sync_c.so` (shared, Linux)
-- `build/couchdb_sync_example` (`examples/pull_once.c`)
-- `build/simple_sync` (`examples/simple_sync.c`)
+- `build/couchdb_sync_example` (`examples/pull_once/pull_once.c`)
+- `build/simple_sync` (`examples/simple_sync/simple_sync.c`)
 - `build/tests/test_api`
 
 ## 6. Compiling and linking a consumer app
@@ -215,7 +215,7 @@ target_link_libraries(myapp PRIVATE couchdb_sync_c CURL::libcurl SQLite::SQLite3
 - **HTTP requests/auth/transport:** `src/http_curl.c`
 - **SQLite schema/storage/checkpoints/change feed:** `src/store_sqlite.c`, `src/checkpointer.c`
 - **Replication id generation:** `src/replication_id.c`
-- **Build targets/tasks/tests:** `CMakeLists.txt`, `ask.sh`, `ask.d/*.sh`, `tests/`
+- **Build targets/tasks/tests:** `CMakeLists.txt`, `ask.sh`, `ask.d/*.sh`, `tests/test_api/` (each example/test folder also has its own `CMakeLists.txt` + `ask.sh`/`ask.d`)
 - **Documentation:** `README.md`, `docs/api.md`, `docs/howtouse.md`, `docs/tutorial.md`, `docs/pouchdb-mapping.md`, `PLAN.md`
 
 ## 9. Agent constraints and best practices for this workspace/project
@@ -234,5 +234,5 @@ target_link_libraries(myapp PRIVATE couchdb_sync_c CURL::libcurl SQLite::SQLite3
 - **Push:** `couchdb_sync_push(sync, &res)`
 - **Sync:** `couchdb_sync_sync(sync, &bidi_res)` (push then pull)
 - **Close:** `couchdb_sync_close(sync)`
-- **Example app:** `examples/simple_sync.c` (`build/simple_sync` after build)
+- **Example app:** `examples/simple_sync/simple_sync.c` (`build/simple_sync` after build)
 - **Primary docs:** `docs/api.md`, `docs/howtouse.md`, `docs/tutorial.md`

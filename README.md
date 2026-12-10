@@ -105,6 +105,14 @@ Tasks:
 - `3` TEST — Run tests (`ctest --test-dir build --output-on-failure`)
 - `4` BUILD — Configure + build shared (`-DBUILD_SHARED_LIBS=ON`)
 
+Each example and test folder is self-contained and ships its own `CMakeLists.txt`, `ask.sh` and `ask.d/`:
+
+```sh
+cd examples/pull_once && ./ask.sh      # build / run / clean the pull example
+cd examples/simple_sync && ./ask.sh    # build / run (pull|push|sync) / clean
+cd tests/test_api && ./ask.sh          # build / test / clean
+```
+
 ### Build outputs (expected)
 
 After a successful build in `build/`:
@@ -120,7 +128,7 @@ After a successful build in `build/`:
 2. Build the library and example.
 3. Run a pull into a local SQLite file.
 
-Minimal example (`examples/pull_once.c`):
+Minimal example (`examples/pull_once/pull_once.c`):
 
 ```c
 #include <stdio.h>
@@ -264,10 +272,14 @@ src/                    Library implementation
   rev.c                 Revision parsing utilities
   util.c                Internal helpers
   internal.h            Internal types and declarations
-examples/               Usage examples
+examples/               One folder per example, each self-contained
+  pull_once/            pull_once.c + CMakeLists.txt + ask.sh/ask.d/
+  simple_sync/          simple_sync.c + CMakeLists.txt + ask.sh/ask.d/
 tests/                  CTest-based basic tests
+  test_api/             test_api.c + CMakeLists.txt + ask.sh/ask.d/
 ask.sh, ask.d/          Task runner (configure/build/compile/test/shared)
 docs/                   Design and API documentation
+pages/public/           Static project page (index.html + logo)
 PLAN.md                 PouchDB-to-C/SQLite mapping and next steps
 ```
 
