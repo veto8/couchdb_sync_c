@@ -6,6 +6,7 @@ set(CMAKE_C_STANDARD_REQUIRED ON)
 
 add_library(couchdb_sync_c
     src/couchdb_sync.c
+    src/doc.c
     src/http_curl.c
     src/store_sqlite.c
     src/sync_pull.c

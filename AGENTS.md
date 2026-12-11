@@ -15,7 +15,7 @@ A C library project to sync documents between a CouchDB server and local SQLite 
 ## Structure
 
 - `include/` — public API headers
-- `src/` — implementation (`couchdb_sync`, `http_curl`, `store_sqlite`, `checkpointer`, `replication_id`, `sync_pull`, `sync_push`, `rev`, `util`, `internal.h`)
+- `src/` — implementation (`couchdb_sync`, `doc`, `http_curl`, `store_sqlite`, `checkpointer`, `replication_id`, `sync_pull`, `sync_push`, `rev`, `util`, `internal.h`)
 - `examples/` — one folder per example (`pull_once/`, `simple_sync/`), each with its own `CMakeLists.txt`, `ask.sh` and `ask.d/`; `common/` holds the shared config-file reader
 - `tests/` — one folder per test (`test_api/`), each with its own `CMakeLists.txt`, `ask.sh` and `ask.d/`
 - `couchdb.conf.example` / `couchdb.conf` — config template and local config (server, DB, SQLite path, optional auth); examples read `couchdb.conf` from the working directory, `$COUCHDB_SYNC_CONFIG` overrides the path
@@ -29,6 +29,10 @@ A C library project to sync documents between a CouchDB server and local SQLite 
 - `couchdb_sync_pull()` remote → local
 - `couchdb_sync_push()` local → remote
 - `couchdb_sync_sync()` bidirectional (push then pull), with separate checkpoints/replication ids
+- `couchdb_sync_get()` / `couchdb_sync_put()` / `couchdb_sync_delete()` local document CRUD
+- `couchdb_sync_all_docs()` list current documents
+- `couchdb_sync_pending_count()` local revisions awaiting push
+- `couchdb_sync_doc_free()` / `couchdb_sync_doc_list_free()` release results
 
 ## Conventions
 

@@ -219,6 +219,10 @@
         <p>Documents and checkpoints persist in a single SQLite file, created and initialized on open.</p>
       </article>
       <article class="card">
+        <h3>Local document API</h3>
+        <p>Create, read, update, delete and list documents locally — no server needed. Pending edits are tracked for the next push.</p>
+      </article>
+      <article class="card">
         <h3>Separated pull / push / sync</h3>
         <p>Direction-specific functions, matching PouchDB's one-way replication model.</p>
       </article>
@@ -249,7 +253,15 @@
 int  couchdb_sync_pull(couchdb_sync *sync, couchdb_sync_result *result);
 int  couchdb_sync_push(couchdb_sync *sync, couchdb_sync_result *result);
 int  couchdb_sync_sync(couchdb_sync *sync, couchdb_sync_bidi_result *result);
-void couchdb_sync_close(couchdb_sync *sync);</code></pre>
+void couchdb_sync_close(couchdb_sync *sync);
+
+int  couchdb_sync_get(couchdb_sync *sync, const char *id, couchdb_sync_doc **out);
+int  couchdb_sync_put(couchdb_sync *sync, const char *id, const char *json, couchdb_sync_doc **out);
+int  couchdb_sync_delete(couchdb_sync *sync, const char *id, couchdb_sync_doc **out);
+int  couchdb_sync_all_docs(couchdb_sync *sync, const couchdb_sync_all_docs_options *options, couchdb_sync_doc_list *out);
+long couchdb_sync_pending_count(couchdb_sync *sync);
+void couchdb_sync_doc_free(couchdb_sync_doc *doc);
+void couchdb_sync_doc_list_free(couchdb_sync_doc_list *list);</code></pre>
 
     <h3>Configuration</h3>
     <pre><code>typedef struct {
@@ -377,6 +389,31 @@ password=</code></pre>
   <section id="usage">
     <h2>Usage</h2>
 
+    <h3>Local documents (no server required)</h3>
+    <pre><code>couchdb_sync_doc *doc = NULL;
+couchdb_sync_doc_list list = {0};
+couchdb_sync_all_docs_options options = {0};
+
+/* create; NULL id generates a UUID */
+couchdb_sync_put(sync, NULL, "{\"type\":\"note\",\"title\":\"Hello\"}", &amp;doc);
+couchdb_sync_doc_free(doc);
+
+/* update and delete */
+couchdb_sync_put(sync, "note-id", "{\"type\":\"note\",\"title\":\"Hello again\"}", NULL);
+couchdb_sync_delete(sync, "note-id", NULL);
+
+/* list current documents */
+options.include_deleted = 0;
+options.skip = 0;
+options.limit = 100;
+if (couchdb_sync_all_docs(sync, &amp;options, &amp;list) == 0) {
+    /* list.count, list.docs[i].id, list.docs[i].json */
+    couchdb_sync_doc_list_free(&amp;list);
+}
+
+printf("pending=%ld\n", couchdb_sync_pending_count(sync));</code></pre>
+    <p class="section-note">Assumes an open <code>couchdb_sync</code> handle. The body is a JSON object without CouchDB metadata; the library adds <code>_id</code>, <code>_rev</code> and <code>_deleted</code> and ignores those members if present, so full JSON from <code>get()</code> can be passed back. A completed push clears the pending marker.</p>
+
     <h3>Pull: remote CouchDB → local SQLite</h3>
     <pre><code>#include &lt;stdio.h&gt;
 #include &lt;stdlib.h&gt;
@@ -465,6 +502,7 @@ free((void *)res.pull.last_seq);</code></pre>
           <li>Read local changes from <code>by-sequence</code> where <code>seq &gt; since</code>, batched and ascending.</li>
           <li><strong>Ask what is missing:</strong> <code>POST /{db}/_revs_diff</code>.</li>
           <li><strong>Upload missing revisions:</strong> <code>POST /{db}/_bulk_docs</code> with <code>new_edits:false</code>.</li>
+          <li>Clear the pending markers for the processed local revisions, then write the new checkpoint.</li>
           <li>Write the new checkpoint after a successful batch; continue until no local changes remain.</li>
         </ol>
       </div>
@@ -484,6 +522,7 @@ free((void *)res.pull.last_seq);</code></pre>
         <tr><td><code>document-store</code></td><td>Document metadata and winning-sequence tracking</td></tr>
         <tr><td><code>by-sequence</code></td><td>Per-revision rows (<code>seq</code>, <code>doc_id</code>, <code>rev</code>, <code>deleted</code>, <code>json</code>) + indexes</td></tr>
         <tr><td><code>local-store</code></td><td>Non-replicated local docs, including checkpoints (<code>_local/&lt;replication-id&gt;</code>)</td></tr>
+        <tr><td><code>local-changes</code></td><td>Local revisions awaiting push; drives <code>couchdb_sync_pending_count()</code></td></tr>
         <tr><td><code>attach-store</code></td><td>Attachment storage (schema present; replication incomplete)</td></tr>
         <tr><td><code>attach-seq-store</code></td><td>Attachment/sequence linkage</td></tr>
       </table>
@@ -502,6 +541,7 @@ free((void *)res.pull.last_seq);</code></pre>
     <pre><code>include/                Public API header(s)
 src/                    Library implementation
   couchdb_sync.c        Open/close + public API entry points
+  doc.c                 Local document CRUD, listing and pending count
   http_curl.c           HTTP client (libcurl)
   store_sqlite.c        SQLite schema and storage operations
   checkpointer.c        Checkpoint get/write helpers
@@ -545,6 +585,7 @@ PLAN.md                 PouchDB-to-C/SQLite mapping and next steps</code></pre>
         <ul class="plain">
           <li>No detailed public error reporting — success/failure only</li>
           <li>Minimal, purpose-built JSON parsing and generation</li>
+          <li>Local revisions use generated UUID suffixes, not content hashes</li>
           <li>Pull uses <code>changes</code> with <code>include_docs=true</code>; no full <code>revsDiff</code>/<code>bulkGet</code> flow yet</li>
           <li>Full rev-tree merge, winning-rev/conflict resolution and compaction not implemented</li>
           <li>Attachments: schema exists, end-to-end handling incomplete</li>
@@ -569,6 +610,8 @@ PLAN.md                 PouchDB-to-C/SQLite mapping and next steps</code></pre>
       <span class="tag ok">push</span>
       <span class="tag ok">sync</span>
       <span class="tag ok">checkpoints</span>
+      <span class="tag ok">local docs</span>
+      <span class="tag ok">pending</span>
       <span class="tag next">rev-tree merge</span>
       <span class="tag next">attachments</span>
       <span class="tag next">live sync</span>

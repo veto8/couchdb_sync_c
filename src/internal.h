@@ -85,6 +85,7 @@ int couchdb_replication_id(couchdb_sync *sync, int push, char **out_id);
 int couchdb_sync_pull_run(couchdb_sync *sync, couchdb_sync_result *result);
 int couchdb_sync_push_run(couchdb_sync *sync, couchdb_sync_result *result);
 
+int couchdb_parse_rev(const char *rev, int *prefix, const char **id);
 char *couchdb_strdup(const char *s);
 char *couchdb_json_get_string(const char *json, const char *key);
 int couchdb_json_get_int(const char *json, const char *key, int fallback);

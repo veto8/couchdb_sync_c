@@ -238,12 +238,17 @@ void couchdb_store_close(couchdb_store *store) {
 }
 
 int couchdb_store_put_doc(couchdb_store *store, const char *id, const char *rev, int deleted, const char *json) {
+    return couchdb_store_put_doc_ex(store, id, rev, deleted, json, 0, NULL);
+}
+
+int couchdb_store_put_doc_ex(couchdb_store *store, const char *id, const char *rev, int deleted, const char *json, int local, sqlite3_int64 *out_seq) {
     sqlite3 *db;
     sqlite3_stmt *stmt = NULL;
     sqlite3_int64 seq = 0;
     int rc;
     char meta_json[1024];
 
+    if (out_seq) *out_seq = 0;
     if (!store || !store->db || !id || !rev || !json) return -1;
     db = (sqlite3 *)store->db;
 
@@ -260,6 +265,21 @@ int couchdb_store_put_doc(couchdb_store *store, const char *id, const char *rev,
     if (rc != SQLITE_DONE) return -1;
 
     seq = sqlite3_last_insert_rowid(db);
+    if (out_seq) *out_seq = seq;
+
+    if (local) {
+        rc = sqlite3_prepare_v2(db,
+            "INSERT INTO 'local-changes'(seq, doc_id, rev) VALUES(?, ?, ?)",
+            -1, &stmt, NULL);
+        if (rc != SQLITE_OK) return -1;
+        sqlite3_bind_int64(stmt, 1, seq);
+        sqlite3_bind_text(stmt, 2, id, -1, SQLITE_TRANSIENT);
+        sqlite3_bind_text(stmt, 3, rev, -1, SQLITE_TRANSIENT);
+        rc = sqlite3_step(stmt);
+        sqlite3_finalize(stmt);
+        if (rc != SQLITE_DONE) return -1;
+    }
+
     snprintf(meta_json, sizeof(meta_json),
         "{\"id\":\"%s\",\"rev\":\"%s\",\"deleted\":%s,\"seq\":%lld}",
         id, rev, deleted ? "true" : "false", (long long)seq);
@@ -277,6 +297,123 @@ int couchdb_store_put_doc(couchdb_store *store, const char *id, const char *rev,
     rc = sqlite3_step(stmt);
     sqlite3_finalize(stmt);
     return rc == SQLITE_DONE ? 0 : -1;
+}
+
+int couchdb_store_get_doc(couchdb_store *store, const char *id, char **out_rev, int *out_deleted, char **out_json) {
+    sqlite3 *db;
+    sqlite3_stmt *stmt = NULL;
+    int rc;
+
+    if (out_rev) *out_rev = NULL;
+    if (out_deleted) *out_deleted = 0;
+    if (out_json) *out_json = NULL;
+    if (!store || !store->db || !id) return -1;
+    db = (sqlite3 *)store->db;
+
+    rc = sqlite3_prepare_v2(db,
+        "SELECT b.rev, b.deleted, b.json FROM 'document-store' d "
+        "JOIN 'by-sequence' b ON b.seq = d.winningseq WHERE d.id = ?",
+        -1, &stmt, NULL);
+    if (rc != SQLITE_OK) return -1;
+    sqlite3_bind_text(stmt, 1, id, -1, SQLITE_TRANSIENT);
+    rc = sqlite3_step(stmt);
+    if (rc == SQLITE_ROW) {
+        const unsigned char *rev = sqlite3_column_text(stmt, 0);
+        const unsigned char *json = sqlite3_column_text(stmt, 2);
+        if (out_rev && rev) *out_rev = couchdb_strdup((const char *)rev);
+        if (out_deleted) *out_deleted = sqlite3_column_int(stmt, 1);
+        if (out_json && json) *out_json = couchdb_strdup((const char *)json);
+        sqlite3_finalize(stmt);
+        return 0;
+    }
+    sqlite3_finalize(stmt);
+    return rc == SQLITE_DONE ? 1 : -1;
+}
+
+int couchdb_store_list_docs(couchdb_store *store, int include_deleted, sqlite3_int64 skip, sqlite3_int64 limit, couchdb_local_change **out, int *out_count) {
+    sqlite3 *db;
+    sqlite3_stmt *stmt = NULL;
+    int rc;
+    int cap = 0;
+    int count = 0;
+    couchdb_local_change *items = NULL;
+
+    if (out) *out = NULL;
+    if (out_count) *out_count = 0;
+    if (!store || !store->db || !out || !out_count) return -1;
+    db = (sqlite3 *)store->db;
+
+    rc = sqlite3_prepare_v2(db,
+        "SELECT d.id, b.seq, b.rev, b.deleted, b.json FROM 'document-store' d "
+        "JOIN 'by-sequence' b ON b.seq = d.winningseq "
+        "WHERE (? = 1 OR b.deleted = 0) ORDER BY d.id ASC LIMIT ? OFFSET ?",
+        -1, &stmt, NULL);
+    if (rc != SQLITE_OK) return -1;
+    sqlite3_bind_int(stmt, 1, include_deleted ? 1 : 0);
+    sqlite3_bind_int64(stmt, 2, limit > 0 ? limit : -1);
+    sqlite3_bind_int64(stmt, 3, skip > 0 ? skip : 0);
+
+    while ((rc = sqlite3_step(stmt)) == SQLITE_ROW) {
+        couchdb_local_change *tmp;
+        if (count == cap) {
+            cap = cap ? cap * 2 : 16;
+            tmp = (couchdb_local_change *)realloc(items, (size_t)cap * sizeof(*items));
+            if (!tmp) {
+                sqlite3_finalize(stmt);
+                couchdb_store_free_changes(items, count);
+                return -1;
+            }
+            items = tmp;
+        }
+        items[count].seq = sqlite3_column_int64(stmt, 1);
+        items[count].doc_id = couchdb_strdup((const char *)sqlite3_column_text(stmt, 0));
+        items[count].rev = couchdb_strdup((const char *)sqlite3_column_text(stmt, 2));
+        items[count].deleted = sqlite3_column_int(stmt, 3);
+        items[count].json = couchdb_strdup((const char *)sqlite3_column_text(stmt, 4));
+        count++;
+    }
+    sqlite3_finalize(stmt);
+    if (rc != SQLITE_DONE) {
+        couchdb_store_free_changes(items, count);
+        return -1;
+    }
+    *out = items;
+    *out_count = count;
+    return 0;
+}
+
+int couchdb_store_clear_pending_upto(couchdb_store *store, sqlite3_int64 seq) {
+    sqlite3 *db;
+    sqlite3_stmt *stmt = NULL;
+    int rc;
+
+    if (!store || !store->db) return -1;
+    db = (sqlite3 *)store->db;
+    rc = sqlite3_prepare_v2(db, "DELETE FROM 'local-changes' WHERE seq <= ?", -1, &stmt, NULL);
+    if (rc != SQLITE_OK) return -1;
+    sqlite3_bind_int64(stmt, 1, seq);
+    rc = sqlite3_step(stmt);
+    sqlite3_finalize(stmt);
+    return rc == SQLITE_DONE ? 0 : -1;
+}
+
+int couchdb_store_pending_count(couchdb_store *store, long *out_count) {
+    sqlite3 *db;
+    sqlite3_stmt *stmt = NULL;
+    int rc;
+
+    if (out_count) *out_count = 0;
+    if (!store || !store->db || !out_count) return -1;
+    db = (sqlite3 *)store->db;
+    rc = sqlite3_prepare_v2(db, "SELECT COUNT(DISTINCT doc_id) FROM 'local-changes'", -1, &stmt, NULL);
+    if (rc != SQLITE_OK) return -1;
+    if (sqlite3_step(stmt) == SQLITE_ROW) {
+        *out_count = (long)sqlite3_column_int64(stmt, 0);
+        sqlite3_finalize(stmt);
+        return 0;
+    }
+    sqlite3_finalize(stmt);
+    return -1;
 }
 
 int couchdb_store_get_changes_since(couchdb_store *store, sqlite3_int64 since, int limit, couchdb_local_change **out, int *out_count) {

@@ -101,6 +101,61 @@ Ownership/lifetime:
 - If `result` is non-`NULL`, each of `push.last_seq` and `pull.last_seq` may be heap-allocated and must be freed by the caller when present.
 - If `result` is `NULL`, the library frees internal sequence strings.
 
+### `couchdb_sync_doc`
+
+```c
+typedef struct {
+    char *id;
+    char *rev;
+    int deleted;
+    char *json;
+} couchdb_sync_doc;
+```
+
+One locally stored document revision.
+
+| Field | Description |
+|---|---|
+| `id` | Document id |
+| `rev` | Revision string (`<prefix>-<hash>`) |
+| `deleted` | Non-zero when this is a tombstone revision |
+| `json` | Full stored document JSON, including `_id`, `_rev`, and `_deleted` when applicable |
+
+Documents returned by `couchdb_sync_get()`, `couchdb_sync_put()` and
+`couchdb_sync_delete()` are heap-allocated and must be released with
+`couchdb_sync_doc_free()`.
+
+### `couchdb_sync_all_docs_options`
+
+```c
+typedef struct {
+    int include_deleted;
+    size_t skip;
+    size_t limit;
+} couchdb_sync_all_docs_options;
+```
+
+Options for `couchdb_sync_all_docs()`.
+
+| Field | Default | Description |
+|---|---|---|
+| `include_deleted` | `0` | Include tombstone revisions |
+| `skip` | `0` | Number of documents to skip |
+| `limit` | `0` | Maximum number of documents; `0` means no limit |
+
+### `couchdb_sync_doc_list`
+
+```c
+typedef struct {
+    couchdb_sync_doc *docs;
+    size_t count;
+} couchdb_sync_doc_list;
+```
+
+Result of `couchdb_sync_all_docs()`. Release with
+`couchdb_sync_doc_list_free()`.
+
+
 ## Functions
 
 ### `couchdb_sync_open`
@@ -219,6 +274,126 @@ Behavior:
 
 Safe to call with `NULL`.
 
+### `couchdb_sync_get`
+
+```c
+int couchdb_sync_get(couchdb_sync *sync, const char *id, couchdb_sync_doc **out);
+```
+
+Reads the current winning revision of a local document.
+
+Parameters:
+- `sync`: open sync handle
+- `id`: document id
+- `out`: receives a heap-allocated document; release with `couchdb_sync_doc_free()`
+
+Returns:
+- `0` when the document exists (including a tombstone; check `deleted`)
+- `1` when the document is unknown locally
+- `-1` on invalid arguments or storage failure
+
+### `couchdb_sync_put`
+
+```c
+int couchdb_sync_put(couchdb_sync *sync, const char *id, const char *json, couchdb_sync_doc **out);
+```
+
+Creates or updates a local document and marks it for the next push.
+
+Parameters:
+- `sync`: open sync handle
+- `id`: document id, or `NULL` to generate a UUID
+- `json`: document body as a JSON object (may be `NULL` or empty for `{}`)
+- `out`: optional output document; may be `NULL`
+
+Behavior:
+- The library owns `_id`, `_rev` and `_deleted`. Any `_id`, `_rev` or `_deleted`
+  members in the body are ignored, so the full JSON returned by
+  `couchdb_sync_get()` can be passed back after editing.
+- On create, the revision prefix starts at `1`; on update it is the current
+  prefix plus one.
+- When the current revision is a tombstone, a put recreates the document with a
+  new revision derived from the tombstone.
+- The write is stored in `by-sequence` and `document-store` inside one
+  transaction and recorded in `local-changes` as pending.
+
+Returns:
+- `0` on success
+- `-1` on invalid arguments, invalid JSON body (not an object) or storage failure
+
+### `couchdb_sync_delete`
+
+```c
+int couchdb_sync_delete(couchdb_sync *sync, const char *id, couchdb_sync_doc **out);
+```
+
+Creates a tombstone revision for a local document and marks it for the next
+push.
+
+Parameters:
+- `sync`: open sync handle
+- `id`: document id
+- `out`: optional output tombstone document; may be `NULL`
+
+Returns:
+- `0` on success
+- `1` when the document is unknown or already deleted
+- `-1` on invalid arguments or storage failure
+
+### `couchdb_sync_all_docs`
+
+```c
+int couchdb_sync_all_docs(couchdb_sync *sync, const couchdb_sync_all_docs_options *options, couchdb_sync_doc_list *out);
+```
+
+Lists current winning revisions ordered by document id.
+
+The list includes every winning document in the local store, including
+`_design/*` documents if the database has them. Callers that only want one
+document type should filter on the `type` field in `json`.
+
+Parameters:
+- `sync`: open sync handle
+- `options`: optional options; may be `NULL` (no deleted documents, no
+  skip/limit)
+- `out`: receives the result; release with `couchdb_sync_doc_list_free()`
+
+Returns:
+- `0` on success (an empty list is success)
+- `-1` on invalid arguments or storage failure
+
+### `couchdb_sync_pending_count`
+
+```c
+long couchdb_sync_pending_count(couchdb_sync *sync);
+```
+
+Returns the number of distinct documents with local revisions that have not yet
+been pushed to CouchDB. A successful push clears the pending marker for every
+processed local revision.
+
+Returns:
+- number of pending documents (`>= 0`)
+- `-1` on invalid arguments or storage failure
+
+### `couchdb_sync_doc_free`
+
+```c
+void couchdb_sync_doc_free(couchdb_sync_doc *doc);
+```
+
+Frees a document returned by `couchdb_sync_get()`, `couchdb_sync_put()` or
+`couchdb_sync_delete()`. Safe to call with `NULL`.
+
+### `couchdb_sync_doc_list_free`
+
+```c
+void couchdb_sync_doc_list_free(couchdb_sync_doc_list *list);
+```
+
+Frees a list returned by `couchdb_sync_all_docs()` and resets it to empty.
+Safe to call with `NULL`.
+
 ## Local Storage Model (MVP)
 
 The SQLite schema is initialized by `couchdb_sync_open()` and is modeled after PouchDB's websql-core stores:
@@ -227,6 +402,7 @@ The SQLite schema is initialized by `couchdb_sync_open()` and is modeled after P
 - `document-store`
 - `by-sequence` (+ indexes)
 - `local-store` (used for checkpoints as `_local/<replication-id>`)
+- `local-changes` (local revisions awaiting push; drives `couchdb_sync_pending_count()`)
 - `attach-store`
 - `attach-seq-store` (+ indexes)
 
@@ -234,11 +410,12 @@ Current replication behavior stores/pushes document revision records and updates
 
 ## Error Handling and Limitations
 
-- Functions return `0` on success and non-zero on failure; there is no detailed public error code/message API yet.
-- HTTP failures and non-2xx responses are treated as replication failures for the affected run.
+- Functions return `0` on success and `-1` on failure; `couchdb_sync_get()` and `couchdb_sync_delete()` return `1` for a missing (or already deleted) document. There is no detailed public error code/message API yet.
+- HTTP failures and non-2xx responses are treated as replication failures for the affected run. Push does not inspect per-document errors inside a successful `_bulk_docs` response yet.
 - JSON handling is minimal and purpose-built for current replication paths; a full JSON library is planned for robustness.
 - Pull currently uses `changes` with `include_docs=true` (MVP path), not a full `revsDiff`/`bulkGet` (or `open_revs`) flow.
 - Attachments, full rev-tree merge/winning/conflict logic, live/continuous replication, retry/backoff, filtered/selector replication, and remote checkpoint coordination are not fully implemented.
+- Pull does not protect locally pending revisions: the caller decides how to merge or resolve conflicts (for example by comparing an `updated_at` field) and when to push.
 - The library is not thread-safe unless externally synchronized.
 
 ## Usage Examples
@@ -274,6 +451,38 @@ int main(void) {
     return 0;
 }
 ```
+
+### Local documents (create, read, update, delete)
+
+```c
+couchdb_sync_doc *doc = NULL;
+couchdb_sync_doc_list list = {0};
+couchdb_sync_all_docs_options options = {0};
+char id[128];
+
+if (couchdb_sync_put(sync, NULL, "{\"type\":\"note\",\"title\":\"Hello\"}", &doc) == 0) {
+    snprintf(id, sizeof(id), "%s", doc->id);
+    couchdb_sync_doc_free(doc);
+
+    if (couchdb_sync_get(sync, id, &doc) == 0) {
+        /* doc->id, doc->rev, doc->deleted, doc->json */
+        couchdb_sync_doc_free(doc);
+    }
+
+    couchdb_sync_put(sync, id, "{\"type\":\"note\",\"title\":\"Hello again\"}", NULL);
+    couchdb_sync_delete(sync, id, NULL);
+}
+
+if (couchdb_sync_all_docs(sync, &options, &list) == 0) {
+    /* list.count, list.docs[i] */
+    couchdb_sync_doc_list_free(&list);
+}
+
+printf("pending=%ld\n", couchdb_sync_pending_count(sync));
+```
+
+The body passed to `couchdb_sync_put()` is a JSON object without CouchDB
+metadata. The library adds `_id`, `_rev` and `_deleted` itself.
 
 ### Push (local → remote)
 

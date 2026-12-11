@@ -18,6 +18,7 @@ Key modules inspected:
 - `src/http_curl.c` (libcurl): CouchDB HTTP JSON requests, auth, timeout.
 - `src/util.c`: small helpers (string/json field extraction for MVP, uuid/session generation).
 - `src/store_sqlite.c`: SQLite schema and operations modeled on websql-core stores/indexes.
+- `src/doc.c`: local document CRUD, listing, generated revisions and pending tracking.
 - `src/checkpointer.c`: checkpoint read/write in local-store (`_local/<replication-id>`).
 - `src/replication_id.c`: deterministic replication id (MVP hash over source/db/sqlite path/options).
 - `src/sync_pull.c`: checkpointed pull loop following `replicate.js` flow.
@@ -29,6 +30,7 @@ Key modules inspected:
 - `document-store(id UNIQUE, json, winningseq, max_seq)` + `doc-winningseq-idx`
 - `by-sequence(seq INTEGER PRIMARY KEY AUTOINCREMENT, json, deleted, doc_id, rev)` + `by-seq-deleted-idx`, `by-seq-doc-id-rev`
 - `local-store(id PRIMARY KEY, rev, json)` for checkpoints and other non-replicated local docs
+- `local-changes(seq PRIMARY KEY, doc_id, rev)` for locally written revisions awaiting push
 - `attach-store(digest PRIMARY KEY, json, body)`
 - `attach-seq-store(seq, digest)` + indexes
 

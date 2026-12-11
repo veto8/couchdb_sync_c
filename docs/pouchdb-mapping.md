@@ -23,12 +23,14 @@
 ## Storage model to mirror
 
 - websql-core stores: `metadata-store`, `document-store`, `by-sequence`, `attach-store`, `local-store`, `attach-seq-store` plus indexes.
+- Local implementation adds `local-changes` to track locally written revisions awaiting push.
 - Normal docs keep metadata/revision state and sequence linkage; local docs are separate and not replicated.
 - Full correctness requires rev-tree/merge semantics (`parseDoc`, `merge`, `winningRev`, `updateDoc/processDocs`).
 
 ## C implementation status
 
 - `src/store_sqlite.c`: schema and indexes aligned with websql-core store names; local doc and checkpoint persistence; `by-sequence` + `document-store` upserts; local change feed helpers for push.
+- `src/doc.c`: local document CRUD, listing, generated revision prefixes and pending tracking.
 - `src/checkpointer.c`: checkpoint get/write in `local-store` for direction-specific replication ids.
 - `src/replication_id.c`: deterministic, direction-sensitive MVP replication id generation (pull vs push).
 - `src/sync_pull.c`: checkpointed pull loop using `GET /_changes?style=all_docs&include_docs=true`, transactional apply, checkpoint advance (MVP path).

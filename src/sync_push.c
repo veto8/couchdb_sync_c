@@ -212,6 +212,12 @@ int couchdb_sync_push_run(couchdb_sync *sync, couchdb_sync_result *result) {
         }
 
         snprintf(seq_buf, sizeof(seq_buf), "%lld", (long long)last_seq_num);
+        if (couchdb_store_clear_pending_upto(&sync->store, last_seq_num) != 0) {
+            free(diff_body); free(diff_resp); free(send);
+            couchdb_store_free_changes(changes, count);
+            free(since_str);
+            return -1;
+        }
         if (couchdb_checkpointer_write(&sync->store, sync->push_replication_id, sync->session_id, seq_buf) != 0) {
             free(diff_body); free(diff_resp); free(send);
             couchdb_store_free_changes(changes, count);

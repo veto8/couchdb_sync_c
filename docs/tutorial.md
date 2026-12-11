@@ -179,7 +179,40 @@ if (couchdb_sync_open(&config, &sync) != 0) {
 couchdb_sync_close(sync);
 ```
 
-### 4.4 Read results
+### 4.4 Local documents
+
+Create and edit documents without touching the server:
+
+```c
+couchdb_sync_doc *doc = NULL;
+
+if (couchdb_sync_put(sync, NULL, "{\"type\":\"note\",\"title\":\"Hello\"}", &doc) == 0) {
+    /* doc->id, doc->rev, doc->json */
+    couchdb_sync_doc_free(doc);
+}
+
+couchdb_sync_put(sync, "note-id", "{\"type\":\"note\",\"title\":\"Updated\"}", NULL);
+couchdb_sync_delete(sync, "note-id", NULL);
+```
+
+List documents and check pending edits:
+
+```c
+couchdb_sync_doc_list list = {0};
+couchdb_sync_all_docs_options options = {0};
+
+if (couchdb_sync_all_docs(sync, &options, &list) == 0) {
+    /* list.count, list.docs[i] */
+    couchdb_sync_doc_list_free(&list);
+}
+
+long pending = couchdb_sync_pending_count(sync);
+```
+
+The body is a JSON object without `_id`, `_rev` or `_deleted`; the library adds
+those fields. A successful push clears the pending markers.
+
+### 4.5 Read results
 
 For pull or push:
 
@@ -443,7 +476,7 @@ If there are no new local changes to push, output will often be:
 push: docs_read=0 docs_written=0 last_seq=...
 ```
 
-> Current MVP note: the library does not provide a high-level document write API. Push is meaningful when your local store contains new revision records/changes to replicate. A simple pull-only mirror workflow will usually have nothing additional to push.
+> Local edits are made with `couchdb_sync_put()` / `couchdb_sync_delete()` and listed with `couchdb_sync_all_docs()` (see section 4.4). Push is meaningful when the local store contains new revision records/changes to replicate. A simple pull-only mirror workflow will usually have nothing additional to push.
 
 ---
 
