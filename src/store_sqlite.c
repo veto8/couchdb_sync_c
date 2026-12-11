@@ -78,6 +78,15 @@ int couchdb_store_init(couchdb_store *store) {
     ) != 0) goto fail;
 
     if (exec_sql(db,
+        "CREATE TABLE IF NOT EXISTS 'local-changes' ("
+        "seq INTEGER PRIMARY KEY, doc_id TEXT NOT NULL, rev TEXT NOT NULL)"
+    ) != 0) goto fail;
+
+    if (exec_sql(db,
+        "CREATE INDEX IF NOT EXISTS 'local-changes-doc-idx' ON 'local-changes'(doc_id)"
+    ) != 0) goto fail;
+
+    if (exec_sql(db,
         "CREATE TABLE IF NOT EXISTS 'attach-store' ("
         "digest TEXT PRIMARY KEY, json TEXT, body BLOB)"
     ) != 0) goto fail;
